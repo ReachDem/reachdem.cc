@@ -1,0 +1,86 @@
+name: Landing
+
+# Pull request vers `landing` : construit le site sous Linux, sans rien publier.
+# Lancement manuel (Actions > Landing > Run workflow, branche `landing`) :
+# construit puis déploie sur landing.reachdem.cc.
+on:
+  pull_request:
+    branches: [landing]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: landing-${{ github.event_name }}-${{ github.ref }}
+
+jobs:
+  landing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Figées dans le JavaScript au build : sans l'id GTM, la mesure disparaît du site.
+      NEXT_PUBLIC_SITE_URL: https://landing.reachdem.cc
+      NEXT_PUBLIC_GTM_ID: GTM-KV3P3MK3
+      NEXT_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      # main contient un autre site : le déployer ici remplacerait la landing.
+      - name: Refuser une autre branche que landing
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/landing'
+        run: |
+          echo "::error::Choisis la branche « landing » dans Run workflow."
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Installer les dépendances
+        run: |
+          npm install --global pnpm@12.4.1
+          pnpm install --frozen-lockfile
+
+      - name: Construire
+        run: pnpm exec opennextjs-cloudflare build --env landing
+        env:
+          # Exigé par Payload au build. Le vrai secret est sur le Worker.
+          PAYLOAD_SECRET: build-only
+
+      - name: Vérifier le paquet
+        run: |
+          grep -rqF "$NEXT_PUBLIC_GTM_ID" .open-next/assets
+          pnpm exec wrangler deploy --dry-run --env landing
+
+      - name: Déployer
+        id: deploy
+        if: github.event_name == 'workflow_dispatch'
+        run: pnpm exec opennextjs-cloudflare deploy --env landing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 76b1a7d0081890ccba80ea74cf5a9889
+
+      - name: Vérifier le site en ligne
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          failed=0
+          for path in / /privacy /blog /academy /admin; do
+            code=000
+            for attempt in 1 2 3 4 5; do
+              code=$(curl -sL -m 20 -o /dev/null -w '%{http_code}' "$NEXT_PUBLIC_SITE_URL$path") || true
+              if [ "$code" = 200 ]; then break; fi
+              sleep 5
+            done
+            echo "$path $code"
+            if [ "$code" != 200 ]; then failed=1; fi
+          done
+          exit "$failed"
+
+      - name: Expliquer comment revenir en arrière
+        if: failure() && steps.deploy.outcome == 'success'
+        run: |
+          echo "::error::Le site est déployé mais une page ne répond pas. Pour revenir à la version précédente : pnpm exec wrangler rollback --name reachdem-cc-landing"
