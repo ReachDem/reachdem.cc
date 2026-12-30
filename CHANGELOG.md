@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 
 
+## PR #28 - ci(landing): rendre le déploiement lançable depuis Actions
+- **Author:** @latioms
+- **Date:** 2026-12-30
+- **Link:** [View PR](https://github.com/ReachDem/reachdem.cc/pull/28)
+
+### Commits:
+- No commits found
+
+
+---
+
+
+
 ## PR #19 - Feat/landing cms
 - **Author:** @latioms
 - **Date:** 2026-11-16
