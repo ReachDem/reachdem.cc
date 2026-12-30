@@ -6,6 +6,7 @@ import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { s3Storage } from '@payloadcms/storage-s3'
 import { buildConfig } from 'payload'
 
+import { resolvePostgres } from './lib/db/connection'
 import { Users } from './payload/collections/Users'
 import { Media } from './payload/collections/Media'
 import { Pages } from './payload/collections/Pages'
@@ -25,17 +26,6 @@ const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
 const serverURL = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
-
-/**
- * Connexion résolue **synchronement**, volontairement.
- *
- * Le CLI Payload compile cette config en CJS, format qui n'accepte pas le
- * top-level await : la moindre promesse au chargement du module casse
- * `payload migrate` et `payload generate:types`. On a donc supprimé Hyperdrive
- * du chemin de la config — le Worker lit le contenu en périphérie, l'admin
- * tourne sur un hôte Node qui garde un pool `pg` classique.
- */
-const connectionString = process.env.DATABASE_URI || process.env.DATABASE_URL || ''
 
 /**
  * R2 est branché uniquement si les variables sont présentes.
@@ -79,11 +69,7 @@ export default buildConfig({
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
-  db: postgresAdapter({
-    pool: {
-      connectionString,
-    },
-  }),
+  db: postgresAdapter(resolvePostgres()),
   // Pas d'option `sharp` : le binaire natif ne tourne pas dans workerd.
   // Les redimensionnements d'images sont faits à la périphérie (next/image →
   // transformations Cloudflare), pas à l'upload.

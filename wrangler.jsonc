@@ -5,6 +5,9 @@
   "compatibility_date": "2026-11-12",
   "compatibility_flags": ["nodejs_compat"],
 
+  // Le binaire natif de sharp ne tourne pas dans workerd.
+  "alias": { "sharp": "./shims/sharp-stub.mjs" },
+
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -40,6 +43,19 @@
   "observability": { "enabled": true },
 
   "env": {
+    // Le Worker qui sert landing.reachdem.cc.
+    "landing": {
+      "name": "reachdem-cc-landing",
+      "routes": [{ "pattern": "landing.reachdem.cc", "custom_domain": true }],
+      "vars": { "NEXT_PUBLIC_SITE_URL": "https://landing.reachdem.cc" },
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "2b4a9586046344cd93e52b04d4880e88",
+          "localConnectionString": "postgres://dev:dev@localhost:5432/reachdem_cc"
+        }
+      ]
+    },
     // staging tape Neon, prod tape Cloud SQL : deux configs Hyperdrive distinctes.
     "staging": {
       "name": "reachdem-cc-staging",
